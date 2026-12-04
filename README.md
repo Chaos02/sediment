@@ -38,17 +38,18 @@ Add this repository to HACS as a custom repository, with pre-releases enabled. O
 
 - A new install starts in dry run. A dry run deletes nothing. It writes `sediment/last_report.json` to your configuration directory and shows a notification.
 - Sediment changes only rows older than the raw window (10 days by default).
-- The takeover is a checkbox in the "Purging and retention" step. With it ticked and dry run off, Sediment turns off the recorder's nightly purge. It also cleans up events, short-term statistics and recorder runs itself.
-- Unticking the takeover asks for confirmation. Removing the integration hands purging back and tells you.
-- At every start, Sediment checks the database (SQLite only for now), the recorder schema version and the internals it relies on. If anything differs, it leaves your data alone and raises a repair issue. If the takeover was already applied, it also keeps the recorder from purging.
-- Add `recorder: auto_purge: false` to `configuration.yaml` as a safety net. If Sediment fails to load, the built-in purge deletes the history.
+- The takeover is a checkbox in the "Purging and retention" step. With it ticked and dry run off, Sediment turns off the recorder's nightly purge. Sediment then removes old events, short-term statistics and recorder runs itself.
+- When you untick the takeover, Sediment asks you to confirm. When you remove the integration, the recorder purges again. A notification tells you this.
+- At every start, Sediment checks the database, the recorder schema version and the recorder internals it uses. Only SQLite works for now. If something differs, Sediment does not change your data. It raises a repair issue. If the takeover is already active, Sediment also keeps the recorder purge off.
+- Add `recorder: auto_purge: false` to `configuration.yaml` as a safety net. Without this line, the built-in purge deletes the old history if Sediment fails to load.
 - Back up the database before the first real run.
+- A database error, for example a full disk, makes the run fail. The next night starts a new run.
 
 ## Limits
 
 - Thinning loses detail between kept rows. At the 6 hour tier a bucket keeps one high and one low point, so smaller spikes are gone.
-- Sediment does not touch long-term statistics.
-- The recorder's include and exclude filters are YAML only. To remove an entity's old rows after the fact, use the `drop` profile.
+- Sediment does not change long-term statistics.
+- You can set the recorder's include and exclude filters only in YAML. To remove old rows of an entity later, use the `drop` profile.
 
 ## Use
 
