@@ -15,15 +15,22 @@ from homeassistant.components.recorder.tasks import RecorderTask
 class CallableTask(RecorderTask):
     """Run a function on the recorder thread and hand the result back to the event loop."""
 
+    # The recorder's own commit happens in run(): when the recorder does it before the task
+    # and it fails, run() is never called and the future is never resolved.
+    commit_before = False
+
     fn: Callable[[Any], Any]
     loop: asyncio.AbstractEventLoop
     future: asyncio.Future
 
     def run(self, instance: Any) -> None:
         try:
+            # the recorder shares its session with this thread: commit its pending rows first
+            instance._commit_event_session_or_retry()
             result = self.fn(instance)
         except BaseException as err:
             self.loop.call_soon_threadsafe(_set_exception, self.future, err)
+            raise  # the recorder rolls back and reopens its session
         else:
             self.loop.call_soon_threadsafe(_set_result, self.future, result)
 

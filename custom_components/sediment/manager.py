@@ -406,6 +406,11 @@ class SedimentManager(TakeoverMixin, ReportMixin):
                     with suppress(Exception):
                         await asyncio.wait([fut], timeout=UNLOAD_WAIT_SECONDS)
                     raise
+                except Exception as err:
+                    _LOGGER.error("Sediment job stopped in phase %s: %r", job.stats.phase, err)
+                    job.stats.errors.append(f"{job.stats.phase}: {err!r}")
+                    job.cancelled = True
+                    break
                 if time.monotonic() - self._last_save > SAVE_INTERVAL:
                     await self.store.async_save(deepcopy(self.data))
                     self._last_save = time.monotonic()
@@ -421,9 +426,9 @@ class SedimentManager(TakeoverMixin, ReportMixin):
             if measured:
                 self.data["measured"] = measured
         if not dry and not self._closing:
-            # what is left decides the falling-behind issue (read only, off the recorder thread)
+            # what is left decides the falling-behind issue (read only, in the database executor)
             with suppress(Exception):
-                job.stats.unfinished_days = await self.hass.async_add_executor_job(
+                job.stats.unfinished_days = await instance.async_add_executor_job(
                     job.count_unfinished, instance
                 )
                 note_unfinished(self.hass, job.stats.unfinished_days)

@@ -468,6 +468,11 @@ async def async_import_history(manager: Any, path: str, dry_run: bool = True) ->
                 with suppress(Exception):
                     await asyncio.wait([fut], timeout=30)
                 raise
+            except Exception as err:
+                _LOGGER.error("Sediment import stopped: %r", err)
+                job.stats.errors.append(repr(err))
+                job.cancelled = True
+                break
             if finished:
                 break
     finally:

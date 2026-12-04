@@ -31,6 +31,7 @@ REQUIRED_ATTRS = (
     "max_bind_vars",
     "queue_task",
     "get_session",
+    "_commit_event_session_or_retry",
     "engine",
     "database_engine",
     "states_manager",
