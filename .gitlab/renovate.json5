@@ -1,0 +1,58 @@
+// Renovate for the CI pins: requirements_ci.txt and the pins in .gitlab-ci.yml.
+// There is no schedule in here: the CI job that runs the bot is the only clock.
+{
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+  extends: ['config:recommended'],
+  minimumReleaseAge: '3 days',
+  labels: ['renovate'],
+
+  // Renovate never merges here. The maintainer merges once CI is green.
+  automerge: false,
+
+  // The pins in .gitlab-ci.yml are CI variables, which no built-in manager reads.
+  customManagers: [
+    {
+      customType: 'regex',
+      managerFilePatterns: ['/^\\.gitlab-ci\\.yml$/'],
+      matchStrings: [
+        'BASE_IMAGE: "(?<depName>[^:"]+):(?<currentValue>[^@"]+)@(?<currentDigest>sha256:[a-f0-9]{64})"',
+      ],
+      datasourceTemplate: 'docker',
+    },
+    {
+      customType: 'regex',
+      managerFilePatterns: ['/^\\.gitlab-ci\\.yml$/'],
+      matchStrings: ['UV_VERSION: "(?<currentValue>[^"]+)"'],
+      depNameTemplate: 'astral-sh/uv',
+      datasourceTemplate: 'github-releases',
+    },
+    {
+      customType: 'regex',
+      managerFilePatterns: ['/^\\.gitlab-ci\\.yml$/'],
+      matchStrings: ['PYTHON_VERSION: "(?<currentValue>[^"]+)"'],
+      depNameTemplate: 'python',
+      datasourceTemplate: 'python-version',
+    },
+  ],
+
+  packageRules: [
+    {
+      matchDepNames: ['astral-sh/uv'],
+      prBodyNotes: [
+        'Before you merge: set `UV_SHA256_AMD64` and `UV_SHA256_ARM64` in `.gitlab-ci.yml` from the `.sha256` files of this uv release. Every job fails until they match.',
+      ],
+    },
+    {
+      matchDepNames: ['homeassistant'],
+      prBodyNotes: [
+        'Before you merge: check the recorder against this release (`compat.py`, schema version), then update the "Tested with" line in the README.',
+      ],
+    },
+    {
+      // the minor version of Python follows Home Assistant, not Renovate
+      matchDepNames: ['python'],
+      matchUpdateTypes: ['major', 'minor'],
+      enabled: false,
+    },
+  ],
+}
