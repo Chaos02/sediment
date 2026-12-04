@@ -18,7 +18,7 @@ from homeassistant.components.recorder.db_schema import (
     StatisticsShortTerm,
 )
 from homeassistant.helpers.recorder import session_scope
-from sqlalchemy import delete, distinct, func, select
+from sqlalchemy import delete, func, select
 
 from .profiles import DAY
 from .recorder_thread import chunks
@@ -212,7 +212,7 @@ class CleanupMixin:
                     seen.update(
                         d
                         for (d,) in session.execute(
-                            select(distinct(Events.data_id)).where(Events.data_id.in_(chunk))
+                            select(Events.data_id).where(Events.data_id.in_(chunk)).distinct()
                         ).all()
                     )
                 unused = data_ids - seen

@@ -12,7 +12,7 @@ from homeassistant.components.recorder.db_schema import (
     States,
 )
 from homeassistant.helpers.recorder import session_scope
-from sqlalchemy import Integer, cast, delete, distinct, func, select, update
+from sqlalchemy import Integer, cast, delete, func, select, update
 from sqlalchemy.orm import Session
 
 from . import codec
@@ -390,9 +390,9 @@ class ThinMixin:
                 seen.update(
                     a
                     for (a,) in session.execute(
-                        select(distinct(States.attributes_id)).where(
-                            States.attributes_id.in_(chunk)
-                        )
+                        select(States.attributes_id)
+                        .where(States.attributes_id.in_(chunk))
+                        .distinct()
                     ).all()
                 )
             unused = attr_ids - seen
