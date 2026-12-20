@@ -34,11 +34,10 @@ Release notes come from `CHANGELOG.md`:
 - A final release needs a section `## 0.1.0 - 2026-12-01` (a bracketed
   `## [0.1.0]` works too). Without it, the pipeline refuses the release. The text of
   the section becomes the release notes.
-- A beta uses the `## Unreleased` section as notes. If that section is empty, the
-  release gets a one-line note.
+- A beta needs no section. Its release page gets a one-line note that points to the
+  CHANGELOG.
 
-So changes collect under Unreleased while betas go out. For the final release,
-rename Unreleased to the version and start a new empty Unreleased above it.
+Add the section for the next version when you cut that release.
 
 Users get betas only when they turn on the "Pre-release" switch for Sediment in
 HACS or the Marketplace.
