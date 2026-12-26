@@ -25,7 +25,8 @@
 #   BUILD      The release builder (a Pi, shared with other projects). Protected
 #              to protected refs (main and the v* tags). Jobs run as uid 1001.
 #              Only the release job runs here, because it is the only job that
-#              needs a secret. It keeps its tags until the lane cut-over.
+#              needs a secret. It keeps its Pi tags until the cut-over of the
+#              release lane is announced.
 # Tags only route jobs; they are not a security boundary. The boundary is that
 # the main lane and the BUILD runner are registered as ref_protected.
 #
