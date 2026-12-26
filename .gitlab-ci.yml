@@ -14,17 +14,20 @@
 # a managed Python 3.14. Nothing is pulled from ghcr.io or from Docker Hub
 # outside the allowlist.
 #
-# Two runners of the Chaos02-oss group, picked by job tags (the same runners
-# and tags as marinated-updates and get-the-camera):
+# Runners of the Chaos02-oss group, picked by job tags. A check job carries
+# exactly one lane tag, and every check exists twice, once per lane:
 #
-#   untrusted  An isolated amd64 VM with no secrets and no persistent cache.
-#              Jobs run as root. Every check runs here, also in tag pipelines.
-#   BUILD      The release builder. Protected to protected refs (main and the
-#              v* tags). Jobs run as uid 1001. Only the release job runs here,
-#              because it is the only job that needs a secret. It runs one job
-#              at a time and is shared with other projects.
+#   mr         Firecracker microVMs for merge request pipelines. Not protected,
+#              no secrets. Only the "-mr" jobs run here.
+#   main       The same microVMs, for protected refs only: pushes to main,
+#              protected tags, "Run pipeline". The jobs without a suffix run
+#              here. No job that can run on main or on a tag may use `mr`.
+#   BUILD      The release builder (a Pi, shared with other projects). Protected
+#              to protected refs (main and the v* tags). Jobs run as uid 1001.
+#              Only the release job runs here, because it is the only job that
+#              needs a secret. It keeps its tags until the lane cut-over.
 # Tags only route jobs; they are not a security boundary. The boundary is that
-# the BUILD runner is registered as ref_protected.
+# the main lane and the BUILD runner are registered as ref_protected.
 #
 # The secret: GITHUB_RELEASE_TOKEN is a protected, masked variable with the
 # environment scope "PROD". Only the release job declares that environment,
@@ -70,7 +73,7 @@ stages:
 
 variables:
   # Official rust image, Debian bookworm, pinned by the multi-arch index digest
-  # (amd64 for the untrusted VM, arm64 for the release builder). The same image
+  # (amd64 for the microVM lanes, arm64 for the release builder). The same image
   # and digest as get-the-camera, fetched 2026-10-24 from
   # hub.docker.com/v2/repositories/library/rust/tags/1.98.1-bookworm. It is only
   # the base for git, curl and gcc; the Rust toolchain in it is not used.
@@ -107,24 +110,29 @@ default:
       - scheduler_failure
       - data_integrity_failure
 
-# Jobs without a secret. A merge request runs a job only when it changes a
-# code path; pushes to main are filtered in workflow:rules; tags and manual
-# pipelines always run everything.
-.untrusted:
+# Jobs without a secret, in two lanes. A merge request runs the "-mr" copy only
+# when it changes a code path; pushes to main are filtered in workflow:rules;
+# tags and manual pipelines run the main-lane copy of everything.
+.lane_mr:
   tags:
-    - marinated
-    - untrusted
+    - mr
   interruptible: true
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         paths: *code_paths
         compare_to: refs/heads/main
+
+.lane_main:
+  tags:
+    - main
+  interruptible: true
+  rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       when: never
     - when: on_success
 
-# uv's wheel cache and the managed Pythons. The untrusted runner keeps nothing
+# uv's wheel cache and the managed Pythons. The mr and main runners keep nothing
 # between jobs unless an operator turned on a runner cache; then this makes the
 # install fast. One cache per job, renewed when requirements_ci.txt changes.
 .uv_cache:
@@ -140,7 +148,7 @@ default:
 # Installs the pinned uv (sha256 checked) into /tmp/uv-bin and makes a Python
 # $PYTHON_VERSION venv in /tmp/venv, then puts both on PATH. /tmp, not the
 # checkout, so that nothing here lands in the files ruff or the zip see. Runs as
-# root on the untrusted runner and as an unprivileged user on the release
+# root on the microVM lanes and as an unprivileged user on the release
 # builder; it needs neither apt nor root.
 .uv_setup: &uv_setup
   - |
@@ -173,7 +181,7 @@ default:
 tag-check:
   stage: .pre
   extends:
-    - .untrusted
+    - .lane_main
     - .uv_cache
   variables:
     GIT_DEPTH: "0"
@@ -188,10 +196,14 @@ tag-check:
 # ruff, pinned in requirements_ci.txt. The cache directory is in .gitignore
 # and also excluded here, so ruff never reads the managed Pythons in it.
 lint:
+  extends: [.lint, .lane_main]
+
+lint-mr:
+  extends: [.lint, .lane_mr]
+
+.lint:
   stage: check
-  extends:
-    - .untrusted
-    - .uv_cache
+  extends: .uv_cache
   before_script:
     - *uv_setup
   script:
@@ -217,8 +229,13 @@ lint:
 # It does not look at brand/ or hacs.json; that is scripts/check_hacs.py. The
 # checkout is kept in the cache and used again while the tag stays the same.
 hassfest:
+  extends: [.hassfest, .lane_main]
+
+hassfest-mr:
+  extends: [.hassfest, .lane_mr]
+
+.hassfest:
   stage: check
-  extends: .untrusted
   cache:
     key:
       prefix: hassfest
@@ -278,10 +295,14 @@ hassfest:
 # cannot run here; see the header of scripts/check_hacs.py. A missing
 # brand/icon.png is a warning, and an error for a final release tag.
 hacs-check:
+  extends: [.hacs_check, .lane_main]
+
+hacs-check-mr:
+  extends: [.hacs_check, .lane_mr]
+
+.hacs_check:
   stage: check
-  extends:
-    - .untrusted
-    - .uv_cache
+  extends: .uv_cache
   before_script:
     - *uv_setup
   script:
